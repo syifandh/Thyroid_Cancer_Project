@@ -1,0 +1,483 @@
+---
+title: "Clinicopathologic Factors Associated with Recurrence in Well-Differentiated Thyroid Cancer"
+author: Syifa Nadhira Nurul Izzah
+output: html_notebook
+---
+
+## Introduction
+
+Thyroid cancer is a condition affecting the thyroid gland, an endocrine organ involved in regulating metabolism and other important body functions (Cleveland Clinic, 2022). Among thyroid cancers, well-differentiated thyroid cancer (WDTC) is the most common type and generally has a favourable prognosis. However, recurrence remains an important clinical concern because it can influence long-term follow-up, treatment planning, and patient monitoring. Identifying factors associated with recurrence may help clarify which patients are more likely to require closer clinical attention after treatment (Hanani et al., 2025).
+
+The goal of this project is to identify which clinicopathologic factors are associated with thyroid cancer recurrence and to interpret how these factors affect the odds of recurrence. Since the outcome variable, `Recurred`, is binary, logistic regression is used to estimate recurrence probability and assess associations between patient characteristics, disease features, and recurrence status. The focus of this analysis is interpretation rather than building a clinical prediction tool.
+
+## Data Description
+
+This project uses a thyroid cancer recurrence dataset from Borzooei et al. (2024), based on a 15-year cohort study of patients with WDTC, which investigated machine learning methods for recurrence risk stratification among patients with well-differentiated thyroid cancer. The dataset contains clinicopathologic features for 383 patients, with recurrence status recorded as the main outcome variable.
+
+### Variables
+
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| Index | Variables              | Type        | Explanation                                                                                                                                         |
++:======+:======================:+:===========:+====================================================================================================================================================:+
+| 1.    | `Age`                  | Integer     | Age of the patient                                                                                                                                  |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| 2.    | `Gender`               | Categorical | `F` = Female `M` = Male                                                                                                                             |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| 3.    | `Smoking`              | Categorical | `No` = Patient does not smoke `Yes` = Patient smokes                                                                                                |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| 4.    | `Hx Smoking`           | Categorical | History of smoking `No` = No previous smoking history `Yes` = Has previous smoking history                                                          |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| 5.    | `Hx Radiothreapy`      | Categorical | History of radiotherapy `No` = No previous radiotherapy history `Yes` = Has previous radiotherapy history                                           |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| 6.    | `Thyroid Function`     | Categorical | Thyroid function status `Euthyroid` `Clinical Hyperthyroidism` `Clinical Hypothyroidism` `Subclinical Hyperthyroidism` `Subclinical Hypothyroidism` |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| 7.    | `Physical Examination` | Categorical | Physical examination findings `Single nodular goiter-left` `Single nodular goiter-right` `Multinodular goiter` `Diffuse goiter` `Normal`            |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| 8.    | `Adenopathy`           | Categorical | Presence/location of enlarged lymph nodes `No`, `Right`, `Left`, `Bilateral`, `Extensive`, `Posterior`                                              |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| 9.    | `Pathology`            | Categorical | Type of thyroid cancer pathology `Micropapillary`, `Papillary`, `Follicular`, `Hurthel cell`                                                        |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| 10.   | `Focality`             | Categorical | Whether the tumour is single or multiple `Uni-Focal` = One tumour focus `Multi-Focal` = Multiple tumour foci                                        |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| 11.   | `Risk`                 | Categorical | Recurrence risk category `Low`, `Intermediate`, `High`                                                                                              |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| 12.   | `T`                    | Categorical | Tumour stage/category `T1a`, `T1b`, `T2`, `T3a`, `T3b`, `T4a`, `T4b`                                                                                |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| 13.   | `N`                    | Categorical | Lymph node involvement category `N0`, `N1a`, `N1b`                                                                                                  |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| 14.   | `M`                    | Categorical | Distant metastasis category `M0` = No distant metastasis `M1` = Distant metastasis present                                                          |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| 15.   | `Stage`                | Categorical | Overall cancer stage `I`, `II`, `III`, `IVA`, `IVB`                                                                                                 |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| 16.   | `Response`             | Categorical | Response to treatment/follow-up classification `Excellent` `Indeterminate` `Biochemical Incomplete` `Structural Incomplete`                         |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+| 17.   | `Recurred`             | Categorical | Recurrence status `No` = Cancer did not recur `Yes` = Cancer recurred                                                                               |
++-------+------------------------+-------------+-----------------------------------------------------------------------------------------------------------------------------------------------------+
+
+In this analysis, the response variable is `Recurred`, which indicates whether a patient experienced thyroid cancer recurrence. Since `Recurred` has two categories, “No” and “Yes,” logistic regression is appropriate for estimating the probability of recurrence and evaluating how clinicopathologic factors are associated with recurrence odds.
+
+## Research Question
+
+The project will be analyzing the following research question:
+
+| ***Which clinicopathologic factors are most strongly associated with recurrence, and how do they affect the odds of recurrence?***
+
+Because recurrence status is binary, logistic regression is used to model the probability of recurrence. The main emphasis is on interpreting odds ratios and identifying important associated factors, rather than making external predictions for new patients.
+
+## Data Cleaning
+
+### Load libraries
+
+```{r, warning=FALSE}
+library(tidyverse)
+library(ggplot2)
+library(broom)
+library(MASS)
+library(dplyr)
+library(car)
+library(pROC)
+```
+
+### Read the data
+
+```{r}
+thyroid <- read.csv("Thyroid_Diff.csv", header = TRUE, sep = ",")
+head(thyroid)
+summary(thyroid)
+```
+
+### Clean variable names
+
+```{r}
+thyroid <- thyroid %>%
+  rename(
+    Hx_Smoking = `Hx.Smoking`,
+    Hx_Radiotherapy = `Hx.Radiothreapy`,
+    Thyroid_Function = `Thyroid.Function`,
+    Physical_Examination = `Physical.Examination`
+  )
+```
+
+```{r}
+head(thyroid)
+```
+
+### Convert variables
+
+```{r}
+thyroid <- thyroid %>%
+  mutate(
+    Recurred = factor(Recurred, levels = c("No", "Yes")),
+    Gender = factor(Gender),
+    Smoking = factor(Smoking),
+    Hx_Smoking = factor(Hx_Smoking),
+    Hx_Radiotherapy = factor(Hx_Radiotherapy),
+    Thyroid_Function = factor(Thyroid_Function),
+    Physical_Examination = factor(Physical_Examination),
+    Adenopathy = factor(Adenopathy),
+    Pathology = factor(Pathology),
+    Focality = factor(Focality),
+    Risk = factor(Risk, levels = c("Low", "Intermediate", "High")),
+    T = factor(T),
+    N = factor(N),
+    M = factor(M),
+    Stage = factor(Stage),
+    Response = factor(Response)
+  )
+```
+
+The outcome variable `Recurred` was converted into a factor with “No” as the reference category and “Yes” as the event of interest. This means that the logistic regression models estimate the odds of recurrence compared with no recurrence. Categorical predictors were also converted into factors so that R treats them as categorical variables rather than continuous numeric variables. The variable `Risk` was ordered from Low to Intermediate to High to reflect increasing clinical risk.
+
+### Check missing values
+
+```{r}
+colSums(is.na(thyroid))
+```
+
+### Check `Recurred` distribution
+
+```{r}
+thyroid %>%
+  count(Recurred) %>%
+  mutate(percent = round(n / sum(n) * 100, 3))
+```
+
+```{r}
+ggplot(thyroid, aes(x = Recurred)) +
+  geom_bar() +
+  labs(
+    title = "Distribution of Recurrence Status",
+    x = "Recurrence Status",
+    y = "Number of Patients"
+  )
+```
+
+## Exploratory Data Analysis
+
+### `Age` vs. `Recurred`
+
+#### Boxplot:
+
+```{r}
+ggplot(thyroid, aes(x = Recurred, y = Age)) +
+  geom_boxplot() +
+  labs(
+    title = "Age Distribution by Recurrence Status",
+    x = "Recurrence Status",
+    y = "Age"
+  )
+```
+
+The boxplot suggests that patients who experienced recurrence tended to be older than those who did not. The median age was higher in the recurrence group, and the recurrence group also showed a wider age spread. Although some older patients did not experience recurrence, the overall pattern suggests that age may be associated with recurrence status.
+
+### Recurrence rate by category
+
+```{r}
+recurrence_summary <- function(data, var) {
+  data |>
+    group_by({{var}}) |>
+    summarise(
+      n = n(),
+      recurrence_count = sum(Recurred == "Yes"),
+      recurrence_rate = round(mean(Recurred == "Yes") * 100, 2)
+    )
+}
+```
+
+```{r}
+recurrence_summary(thyroid, Gender)
+recurrence_summary(thyroid, Smoking)
+recurrence_summary(thyroid, Hx_Smoking)
+recurrence_summary(thyroid, Hx_Radiotherapy)
+recurrence_summary(thyroid, Thyroid_Function)
+recurrence_summary(thyroid, Adenopathy)
+recurrence_summary(thyroid, Pathology)
+recurrence_summary(thyroid, Focality)
+recurrence_summary(thyroid, Risk)
+recurrence_summary(thyroid, T)
+recurrence_summary(thyroid, N)
+recurrence_summary(thyroid, M)
+recurrence_summary(thyroid, Stage)
+recurrence_summary(thyroid, Response)
+```
+
+## Cross-tabulations
+
+```{r}
+table(thyroid$Thyroid_Function, thyroid$Recurred)
+table(thyroid$Physical_Examination, thyroid$Recurred)
+table(thyroid$Adenopathy, thyroid$Recurred)
+table(thyroid$Pathology, thyroid$Recurred)
+table(thyroid$Risk, thyroid$Recurred)
+table(thyroid$T, thyroid$Recurred)
+table(thyroid$N, thyroid$Recurred)
+table(thyroid$M, thyroid$Recurred)
+table(thyroid$Stage, thyroid$Recurred)
+table(thyroid$Response, thyroid$Recurred)
+```
+
+Recurrence rates were also compared across categorical predictors. These descriptive summaries help identify variables that may be associated with recurrence before fitting logistic regression models. However, these comparisons are unadjusted and do not account for other patient or disease characteristics.
+
+## Simple Logistic Regression
+
+### Age
+
+```{r}
+model_age <- glm(Recurred ~ Age, data = thyroid, family = binomial)
+tidy(model_age, exponentiate = TRUE, conf.int = TRUE)
+summary(model_age)
+```
+
+### Gender
+
+```{r}
+model_gender <- glm(Recurred ~ Gender, data = thyroid, family = binomial)
+tidy(model_gender, exponentiate = TRUE, conf.int = TRUE)
+summary(model_gender)
+```
+
+### Smoking
+
+```{r}
+model_smoking <- glm(Recurred ~ Smoking, data = thyroid, family = binomial)
+tidy(model_smoking, exponentiate = TRUE, conf.int = TRUE)
+summary(model_smoking)
+```
+
+### Hx Smoking
+
+```{r}
+model_hx_smoking <- glm(Recurred ~ Hx_Smoking, data = thyroid, family = binomial)
+tidy(model_hx_smoking, exponentiate = TRUE, conf.int = TRUE)
+summary(model_hx_smoking)
+```
+
+### Hx Radiotherapy
+
+```{r}
+model_hx_rt <- glm(Recurred ~ Hx_Radiotherapy, data = thyroid, family = binomial)
+tidy(model_hx_rt, exponentiate = TRUE, conf.int = TRUE)
+summary(model_hx_rt)
+```
+
+### Thyroid Function
+
+```{r}
+model_tf <- glm(Recurred ~ Thyroid_Function, data = thyroid, family = binomial)
+tidy(model_tf, exponentiate = TRUE, conf.int = TRUE)
+summary(model_tf)
+```
+
+### Physical Examination
+
+```{r}
+model_pe <- glm(Recurred ~ Physical_Examination, data = thyroid, family = binomial)
+tidy(model_pe, exponentiate = TRUE, conf.int = TRUE)
+summary(model_pe)
+```
+
+### Adenopathy
+
+```{r}
+model_adenopathy <- glm(Recurred ~ Adenopathy, data = thyroid, family = binomial)
+tidy(model_adenopathy, exponentiate = TRUE, conf.int = TRUE)
+summary(model_adenopathy)
+```
+
+### Pathology
+
+```{r}
+model_pathology <- glm(Recurred ~ Pathology, data = thyroid, family = binomial)
+tidy(model_pathology, exponentiate = TRUE, conf.int = TRUE)
+summary(model_pathology)
+```
+
+### Focality
+
+```{r}
+model_focality <- glm(Recurred ~ Focality, data = thyroid, family = binomial)
+tidy(model_focality, exponentiate = TRUE, conf.int = TRUE)
+summary(model_focality)
+```
+
+### Risk
+
+```{r}
+model_risk <- glm(Recurred ~ Risk, data = thyroid, family = binomial)
+tidy(model_risk, exponentiate = TRUE, conf.int = TRUE)
+summary(model_risk)
+```
+
+### T (Tumor)
+
+```{r}
+model_t <- glm(Recurred ~ T, data = thyroid, family = binomial)
+tidy(model_t, exponentiate = TRUE, conf.int = TRUE)
+summary(model_t)
+```
+
+### N (Node)
+
+```{r}
+model_n <- glm(Recurred ~ N, data = thyroid, family = binomial)
+tidy(model_n, exponentiate = TRUE, conf.int = TRUE)
+summary(model_n)
+```
+
+### M (Metastatis)
+
+```{r}
+model_m <- glm(Recurred ~ M, data = thyroid, family = binomial)
+tidy(model_m, exponentiate = TRUE, conf.int = TRUE)
+summary(model_m)
+```
+
+### Stage
+
+```{r}
+model_stage <- glm(Recurred ~ Stage, data = thyroid, family = binomial)
+tidy(model_stage, exponentiate = TRUE, conf.int = TRUE)
+summary(model_stage)
+```
+
+### Response
+
+```{r}
+model_response <- glm(Recurred ~ Response, data = thyroid, family = binomial)
+tidy(model_response, exponentiate = TRUE, conf.int = TRUE)
+summary(model_response)
+```
+
+The simple logistic regression models suggested that several variables were individually associated with recurrence. Older age, male gender, current smoking, multifocal tumours, higher risk category, more advanced T stage, positive lymph node involvement, distant metastasis, higher overall stage, and poorer treatment response were associated with higher odds of recurrence. However, some variables produced unstable estimates due to sparse categories or complete separation, meaning that certain categories contained very few patients or only one recurrence outcome. For this reason, the simple models were used mainly as exploratory tools rather than as final models.
+
+## Adjusted Models
+
+After examining all clinicopathologic variables using descriptive statistics, cross-tabulations, and simple logistic regression, a smaller adjusted baseline model was selected. The final adjusted model included `Age`, `Gender`, `Smoking`, `Focality`, and `N`. These variables were chosen to balance clinical relevance, interpretability, and model stability. Some variables, such as `Risk`, `T`, `M`, `Stage`, and `Response`, were not included in the main baseline model because they either overlapped clinically with other staging variables, had sparse categories, or produced unstable estimates due to separation.
+
+The baseline model was treated as the main model because it uses variables that are more likely to be available around diagnosis. A second model including `Response` was fitted separately because response status was strongly related to recurrence, but it may represent post-treatment or follow-up information rather than baseline information.
+
+### Baseline Model
+
+```{r}
+model_baseline <- glm(Recurred ~ Age + Gender + Smoking + Focality + N,
+                      data = thyroid,
+                      family = binomial
+                      )
+
+summary(model_baseline)
+```
+
+```{r}
+baseline_results <- tidy(
+  model_baseline,
+  exponentiate = TRUE,
+  conf.int = TRUE
+)
+
+baseline_results
+```
+
+### Baseline Model with `Response`
+
+A separate model including `Response` was fitted because response status was highly associated with recurrence. However, this model was interpreted separately because `Response` may represent post-treatment or follow-up information rather than baseline diagnosis information.
+
+```{r}
+response_adjusted <- glm(
+  Recurred ~ Age + Gender + Smoking + N + Response,
+  data = thyroid,
+  family = binomial
+)
+
+summary(response_adjusted)
+```
+
+```{r}
+response_results <- tidy(
+  response_adjusted,
+  exponentiate = TRUE,
+  conf.int = TRUE
+)
+
+response_results
+```
+
+## Model Analysis
+
+In the adjusted baseline model, age and lymph node involvement remained statistically significant predictors of recurrence. Each additional year of age was associated with an approximately 4.5% increase in the odds of recurrence, holding the other variables constant. Compared with patients with N0 disease, patients with N1a and N1b disease had substantially higher odds of recurrence. The larger odds ratio for N1b compared with N1a suggests that more extensive lymph node involvement may be associated with greater recurrence risk.
+
+In the separate model including clinical response, `Response` was strongly associated with recurrence and the model had a lower AIC than the baseline model. However, because response status may be measured after treatment or during follow-up, it was interpreted separately rather than included in the main baseline model.
+
+Thus, I would consider the adjusted baseline model as my main model because it uses variables that are more likely available around diagnosis and avoids the unstable variables.
+
+## Final Model Performance Check
+
+```{r}
+thyroid$pred_prob_baseline <- predict(model_baseline, type = "response")
+
+thyroid$pred_class_baseline <- ifelse(
+  thyroid$pred_prob_baseline >= 0.5,
+  "Yes",
+  "No"
+)
+
+thyroid$pred_class_baseline <- factor(
+  thyroid$pred_class_baseline,
+  levels = c("No", "Yes")
+)
+
+table(
+  Actual = thyroid$Recurred,
+  Predicted = thyroid$pred_class_baseline
+)
+
+mean(thyroid$pred_class_baseline == thyroid$Recurred)
+```
+
+```{r}
+roc_baseline <- roc(thyroid$Recurred, thyroid$pred_prob_baseline)
+
+plot(
+  roc_baseline,
+  main = "ROC Curve for Baseline Logistic Regression Model"
+)
+
+auc(roc_baseline)
+```
+
+The final baseline logistic regression model correctly classified 84.6% of patients using a probability cutoff of 0.5. The confusion matrix showed that 248 non-recurrent cases and 76 recurrent cases were correctly classified, while 27 non-recurrent cases were misclassified as recurrent and 32 recurrent cases were misclassified as non-recurrent. The model also had an AUC of 0.905, suggesting excellent discrimination between recurrent and non-recurrent cases.
+
+However, since the main goal of this project is to interpret associations rather than build a prediction model, the final logistic regression model was fitted using the full dataset. A train/test split was not used because the sample size is relatively small and splitting the data would reduce the number of observations available for estimating odds ratios. Therefore, the reported accuracy and AUC should be interpreted only as in-sample measures of model discrimination, not as external predictive performance.
+
+## Discussion
+
+This analysis found that recurrence of well-differentiated thyroid cancer was most strongly associated with age and lymph node involvement in the adjusted baseline logistic regression model. After adjusting for gender, smoking status, and focality, older age was associated with higher odds of recurrence. Lymph node stage was the strongest adjusted factor: compared with patients with N0 disease, patients with N1a and N1b disease had substantially higher odds of recurrence. The higher odds ratio for N1b compared with N1a suggests that more extensive lymph node involvement may be associated with greater recurrence risk.
+
+Male gender, current smoking, and focality showed suggestive associations with recurrence, but their p-values were slightly above the 0.05 significance level in the adjusted model. These variables showed stronger associations in the simple logistic regression models, but their effects became less certain after adjustment. This suggests that some of their apparent unadjusted associations may be partly explained by other factors, especially age and lymph node involvement. Uni-focal tumours had lower estimated odds of recurrence compared with multi-focal tumours, suggesting that multifocal disease may be related to increased recurrence risk, although this association was borderline in the adjusted model.
+
+Several variables were strongly associated with recurrence in descriptive and unadjusted analyses but were not included in the final adjusted baseline model because of sparse categories, complete separation, or overlap with other predictors. For example, all patients with high-risk disease, M1 disease, and advanced overall stages experienced recurrence in this dataset. Although these patterns suggest strong relationships with recurrence, they caused unstable logistic regression estimates with very large standard errors. Therefore, these variables were excluded from the main adjusted baseline model to improve stability and interpretability.
+
+Response status was examined separately because it was highly associated with recurrence. Patients with excellent response were very unlikely to recur, while patients with structural incomplete response had much higher odds of recurrence. However, response status may reflect post-treatment or follow-up information rather than baseline information available at diagnosis. For this reason, it was not included in the main baseline model and was interpreted as a separate clinical follow-up factor.
+
+The final baseline model showed good in-sample performance, with an accuracy of 84.6% and an AUC of 0.905. This indicates that the model distinguished recurrent from non-recurrent cases well within the dataset. However, because the model was evaluated on the same data used for fitting, these performance measures may be optimistic and should not be interpreted as external predictive performance.
+
+This analysis has several limitations. The dataset does not include time-to-recurrence or survival time, so survival analysis methods could not be used. Several categorical predictors also had small or perfectly separated categories, making some odds ratio estimates unstable. In addition, some variables were clinically related to each other, such as risk category, TNM staging, overall stage, and response status, which limited the ability to include all variables in one adjusted model. Finally, logistic regression identifies associations, not causal effects.
+
+Overall, the results suggest that recurrence is strongly related to markers of more advanced disease, especially lymph node involvement. Age also remained an important factor after adjustment. These findings highlight the importance of nodal status and patient age when assessing recurrence risk, while also showing the need for caution when interpreting variables with sparse categories or post-treatment information.
+
+## Limitations
+
+This analysis has several limitations. First, the dataset does not include time-to-recurrence or survival time, so survival analysis methods could not be used. As a result, recurrence was analyzed only as a binary outcome. Second, some categorical variables had sparse categories or complete separation, which produced unstable logistic regression estimates and very large standard errors. Third, several predictors were clinically related to each other, including risk category, TNM staging, overall stage, and response status. Including all of these variables in one model could lead to overlap and instability. Fourth, the model was evaluated using the same data used for fitting, so the reported accuracy and AUC may be optimistic. Finally, logistic regression identifies associations, not causal effects.
+
+## Conclusions
+
+Overall, this project found that recurrence of well-differentiated thyroid cancer was most strongly associated with age and lymph node involvement in the adjusted baseline logistic regression model. Older patients had higher odds of recurrence, and patients with lymph node involvement had substantially higher odds of recurrence compared with patients with no lymph node involvement. Other variables, such as gender, smoking, and focality, showed suggestive associations, but their effects were less certain after adjustment.
+
+The separate model including clinical response showed that response status was strongly related to recurrence, but this variable was interpreted separately because it may reflect post-treatment or follow-up information. These findings suggest that recurrence is closely related to markers of more advanced disease, especially nodal involvement. However, the results should be interpreted as associations within this dataset rather than as causal conclusions or externally validated predictions.
+
+## Citations
+
+Borzooei, S., Briganti, G., Golparian, M., Haas, J., & Machens, A. (2024). *Machine learning for risk stratification of thyroid cancer patients: A 15-year cohort study*. European Archives of Oto-Rhino-Laryngology, 281, 2095–2104. <https://doi.org/10.1007/s00405-023-08299-w>
+
+Cleveland Clinic. (2022, June 7). *Thyroid: What it is, function & problems*. [https://my.clevelandclinic.org/health/body/23188-thyroid](https://my.clevelandclinic.org/health/body/23188-thyroid?utm_source=chatgpt.com)
+
+Hanani, A. A., Donmez, T. B., Kutlu, M., & Mansour, M. (2025). Predicting thyroid cancer recurrence using supervised CatBoost: A SHAP-based explainable AI approach. Medicine, 104(22), e42667. <https://doi.org/10.1097/MD.0000000000042667>
